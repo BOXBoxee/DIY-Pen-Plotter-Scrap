@@ -4,5 +4,7 @@ __pycache__/
 .venv/
 output/*.png
 output/*.gcode
+output/*.json
+output/*.log
 *.swp
 .DS_Store
