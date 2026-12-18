@@ -15,6 +15,20 @@ I only used a **Raspberry Pi** and an **Arduino Uno** because those were the onl
 
 I am leaving it up here just in case someone stumbles on it and wants to check it out, borrow parts of it for their own build, or remix it into something way better. Feel free to fork it and mess with whatever you want under the MIT License.
 
+## AI Usage (Learning, Not Vibe Coding)
+
+Just to be transparent: I used **Claude AI** while putting the code together, but this is **not** a vibe-coded project where I just typed one prompt and pasted whatever came out. I built the layout, hardware plan, and code flow from the ground up as a way to actually learn how serial communication, G-code, and stepper timing work.
+
+I mostly used Claude AI like a tutor when I got stuck on bugs or weird hardware errors I could not fix on my own, asking it to explain what was actually breaking so I could understand the fix. (That is separate from the Gemini API inside `pi/prompt_to_paths.py`, which is just the feature that turns drawing prompts into lines.)
+
+### Examples of Problems I Ran Into and Used Claude AI to Fix
+
+1. **Slow stepper moves acting weird (`arduino/plotter_firmware/plotter_firmware.ino`):** Passing really big pause values straight into Arduino's `delayMicroseconds()` broke slow feed rates. On an Uno, `delayMicroseconds()` only stays accurate up to `16383` microseconds, and anything bigger can turn into a tiny delay instead. Claude explained that limit, so I added `sleepMicros()` to split longer waits into `delay()` plus the leftover microseconds.
+2. **Long G-code runs risking memory issues on the Uno (`arduino/plotter_firmware/plotter_firmware.ino`):** Using Arduino's `String` type to read incoming serial lines can fragment the Uno's tiny `2 KB` of SRAM during longer drawings. I switched to a fixed `char lineBuf[96]` buffer with an overflow check that replies `err:line_too_long` instead of cutting a coordinate in half.
+3. **Abort byte getting stuck in the serial buffer (`pi/send_to_arduino.py`):** When I hit `Ctrl+C` to send `!` for an emergency stop, if the Uno happened to be sitting idle instead of mid-move, the `!` could sit in its line buffer and get glued onto the front of `M112`. Sending a quick `\n` right after `!` flushes the buffer before `M112` runs.
+4. **Long diagonal moves timing out early (`pi/send_to_arduino.py`):** Moving corner to corner across a `150 mm x 150 mm` bed is about `212.1 mm`. At `900 mm/min`, that takes around `14.1 s` before even counting the start/stop ramp, so a flat `10 s` timeout kept stopping the stream early. The streamer now gives each move up to `30 s` (`max(config.SERIAL_TIMEOUT_SEC, 30.0)`).
+5. **Rounded coordinates sneaking past the bed limit (`pi/paths_to_gcode.py`):** Rounding numbers to two decimal places could push an edge value slightly past `BED_MAX_X_MM` / `BED_MAX_Y_MM` or print `-0.00`, causing the Arduino to kick back `err:bounds`. Flooring the bed max to two decimals inside `clamp_to_bed()` and turning `-0.0` into `0.0` fixed that.
+
 ## Build Photos & Output
 
 | Scrap Frame Build | Sample Drawing on Paper |
@@ -87,8 +101,8 @@ Wiring, jumper settings, and A4988 `Vref` current-limit steps are all in [`docs/
 | Program / Tool | Where to Put It | Needed? | Version / Notes | Link |
 | :--- | :--- | :--- | :--- | :--- |
 | **Arduino IDE** | Laptop / PC (or Pi) | Yes | `2.3.11` desktop (`1.8.19` legacy also available) | [Arduino Software](https://www.arduino.cc/en/software/) |
-| **Raspberry Pi Imager** | Laptop / PC | Only for a fresh Pi | Windows, macOS, Linux (`x86_64`) | [Raspberry Pi Software](https://www.raspberrypi.com/software/) |
-| **Python 3.11+** | Raspberry Pi (or PC) | Yes | `3.15.3` latest (`3.11.18` to `3.14.11` still active) | [Python Downloads](https://www.python.org/downloads/) |
+| **Raspberry Pi Imager** | Laptop / PC | Only for a fresh Pi | Windows, macOS, Linux | [Raspberry Pi Software](https://www.raspberrypi.com/software/) |
+| **Python 3.11+** | Raspberry Pi (or PC) | Yes | `3.15.3` latest (`3.11` and newer supported) | [Python Downloads](https://www.python.org/downloads/) |
 | **Git** | Raspberry Pi / PC | Yes, to clone | `2.56.1` latest | [Git Install](https://git-scm.com/install/) |
 | **Google AI Studio (API Key)** | Browser account | Only for live prompts | Not needed for the built-in demos | [Gemini API Keys](https://aistudio.google.com/docs/api-key) |
 | **CH340 / CH341 Driver** | Windows / macOS | Clone boards only | Windows `4.0` / macOS `2.1` | [WCH Windows](https://www.wch-ic.com/downloads/CH341SER_EXE.html) · [WCH macOS](https://www.wch-ic.com/downloads/CH341SER_MAC_ZIP.html) |
@@ -98,19 +112,19 @@ Wiring, jumper settings, and A4988 `Vref` current-limit steps are all in [`docs/
 ### Quick Notes on Each Tool
 
 - **Arduino IDE (`2.3.11`):** Used to upload `arduino/plotter_firmware/plotter_firmware.ino` and test commands in Serial Monitor (`115200` baud). It supports Windows 10 (64-bit) or newer, macOS 10.15 Catalina (64-bit) or newer, and Linux 64-bit AppImage. If the AppImage refuses to open on Linux with a `libfuse.so.2` or FUSE error, run `sudo apt-get -y install libfuse2`. More details are on the [Arduino Help Center](https://support.arduino.cc/hc/en-us/articles/360019833020-Download-and-install-Arduino-IDE).
-  - *Servo library heads-up:* The built-in Arduino [`Servo`](https://www.arduino.cc/en/reference/servo) library disables PWM on pins `D9` and `D10` on the Uno no matter which pin you plug the servo into. Our SG90 signal wire goes on `D11` (`Z+`), so we are fine. If your Uno keeps resetting whenever the pen drops, feed the servo from its own 5 V supply and tie that ground to Arduino GND.
+  - *Servo library heads-up:* The built-in Arduino `Servo` library disables PWM on pins `D9` and `D10` on the Uno no matter which pin you plug the servo into. Our SG90 signal wire goes on `D11` (`Z+`), so we are fine. If your Uno keeps resetting whenever the pen drops, feed the servo from its own 5 V supply and tie that ground to Arduino GND.
 - **USB-to-Serial Drivers (clone boards only):** Genuine Arduino Unos usually show up as `/dev/ttyACM0` on Linux and Raspberry Pi with no extra drivers. Cheap clones with CH340/CH341 or CP210x chips usually show up as `/dev/ttyUSB0`.
-  - **WCH CH340/CH341:** Grab `CH341SER.EXE` v4.0 (2026-06-24) on Windows or `CH341SER_MAC.ZIP` v2.1 (2026-08-31, OS X 10.9 to 10.15 and 11+) on macOS. If a Linux machine still does not detect it, WCH also keeps `CH341SER_LINUX.ZIP` on the [`CH341SER.ZIP`](https://www.wch-ic.com/downloads/CH341SER_ZIP.html) page.
-  - **Silicon Labs CP210x:** Universal Windows Driver v11.6.0 (2026-10-02) and Mac OSX Driver v6.0.3 (2025-05-30).
-- **Raspberry Pi Imager & OS:** Install Imager on your laptop (or run `sudo apt install rpi-imager` on a Pi). On the [Raspberry Pi OS downloads page](https://www.raspberrypi.com/software/operating-systems/), **Raspberry Pi OS (64-bit)** (Debian Trixie, Dec 16, 2026) needs `5,552 MB` of space, **Lite** needs `2,976 MB`, and **Legacy (64-bit)** (Debian Bookworm, Dec 16, 2026) needs `5,968 MB`.
-- **Python 3.11+ & Virtual Environment (`venv`):** Python 3.10 hit end of life on October 1, 2026 (`3.10.22` was the final release). Use **Python 3.11 or newer** inside a `venv` folder because Raspberry Pi OS (Bookworm and newer) blocks global `pip install` calls with the `externally-managed-environment` error.
+  - **WCH CH340/CH341:** Grab `CH341SER.EXE` v4.0 (2026-06-24) on Windows or `CH341SER_MAC.ZIP` v2.1 (2026-08-31, OS X 10.9 to 10.15 and 11+) on macOS. If a Linux machine still does not detect it, WCH also keeps `CH341SER_LINUX.ZIP` v1.8 (2024-10-24) on the [WCH Linux driver](https://www.wch-ic.com/downloads/CH341SER_LINUX_ZIP.html) page.
+  - **Silicon Labs CP210x:** Universal Windows Driver v11.6.0 (2026-10-02) and Mac OSX Driver v6.0.3 (2025-05-30); Linux 3.x.x/4.x.x drivers are maintained in the kernel tree.
+- **Raspberry Pi Imager & OS:** Download Imager from [raspberrypi.com/software](https://www.raspberrypi.com/software/) to flash your microSD card. On the [Raspberry Pi OS downloads page](https://www.raspberrypi.com/software/operating-systems/), **Raspberry Pi OS (64-bit)** (Debian Trixie, Dec 16, 2026) needs `5,552 MB` of space, **Lite** needs `2,976 MB`, and **Legacy (64-bit)** (Debian Bookworm, Dec 16, 2026) needs `5,968 MB`.
+- **Python 3.11+ & Virtual Environment (`venv`):** Python 3.10 hit end of life on October 1, 2026 (`3.10.22` was the final release). Use **Python 3.11 or newer** inside a `venv` folder because Raspberry Pi OS (Bookworm and Trixie) enforces virtual environments and blocks global `pip install` calls with the `externally-managed-environment` error.
   - **What `pi/requirements.txt` installs:**
     - [`google-genai`](https://pypi.org/project/google-genai/) (`>=3.11.1`): Talks to the Gemini API. Major version 3 defaults the Gemini Developer API to `v1`, switched the default HTTP client to `httpx2`, and recommends the Interactions API (`client.interactions.create(...)`) for new code.
-    - [`pyserial`](https://pypi.org/project/pyserial/) (`>=3.5`, latest release Nov 22, 2020): Handles USB serial talking and finds connected ports.
+    - [`pyserial`](https://pypi.org/project/pyserial/) (`>=3.5`, released Nov 22, 2020): Handles USB serial talking and finds connected ports.
     - [`matplotlib`](https://pypi.org/project/matplotlib/) (`>=3.11.2`, released Sep 11, 2026): Draws the PNG preview of the G-code (has wheels for CPython 3.11 to 3.15).
-    - [`python-dotenv`](https://pypi.org/project/python-dotenv/) (`>=1.2.4`): Reads `GEMINI_API_KEY` from your `.env` file (dropped Python 3.9 in `1.2.2`).
-- **Google AI Studio API Key (live prompts only):** Follow the [Google AI Studio API Key guide](https://aistudio.google.com/docs/api-key) to make a key. All new keys created in AI Studio are auth keys, and they can take up to a minute to kick in (if the first try gives HTTP 401, just wait a bit and run it again). Also note that unrestricted standard keys get rejected by the Gemini API. The default model in `pi/config.py` is [`gemini-4-hydrogen`](https://aistudio.google.com/docs/models/gemini-4-hydrogen), which has both a free tier and a paid tier.
-- **Git & VS Code:** Use [Git](https://git-scm.com/install/) to clone or fork the repo. [VS Code](https://code.visualstudio.com/download) is optional, works on Windows 10/11 (64-bit), macOS 12.0 or later, and Linux (`.deb`, `.rpm`, `.tar.gz`, Snap), and pairs nicely with the Python extension when you pick `.venv` as your interpreter.
+    - [`python-dotenv`](https://pypi.org/project/python-dotenv/) (`>=1.2.4`, released Oct 1, 2026): Reads `GEMINI_API_KEY` from your `.env` file (dropped Python 3.9 in `1.2.2`).
+- **Google AI Studio API Key (live prompts only):** Follow the [Google AI Studio API Key guide](https://aistudio.google.com/docs/api-key) to make a key. All new keys created in AI Studio are auth keys, and they can take up to a minute to kick in (if the first try gives HTTP 401, just wait a bit and run it again). The default model in `pi/config.py` is [`gemini-4-hydrogen`](https://aistudio.google.com/docs/models/gemini-4-hydrogen), which has both a free tier and a paid tier.
+- **Git & VS Code:** Use [Git](https://git-scm.com/install/) to clone or fork the repo. [VS Code](https://code.visualstudio.com/download) is optional and works well with the Python extension when you pick `.venv` as your interpreter.
 
 ## How to Set It Up
 
