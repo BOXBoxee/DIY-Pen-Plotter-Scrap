@@ -1,20 +1,27 @@
 # DIY Pen Plotter (scrap)
 
+![Status](https://img.shields.io/badge/Status-Discontinued-B45309?style=for-the-badge)
 ![Arduino](https://img.shields.io/badge/Arduino-Uno_%2B_CNC_Shield_V3-00979D?style=for-the-badge&logo=arduino&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-Raspberry_Pi_Host-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-555555?style=for-the-badge)
 
-An archived DIY 2-axis belt pen plotter originally built from scrap wood, sticks, tape, screws, and a rubber belt—reconstructed with readable, ground-up Raspberry Pi and Arduino Uno code so anyone can rebuild, calibrate, or adapt it.
+This is an old DIY 2-axis pen plotter I threw together out of scrap wood, sticks, tape, screws, and a rubber belt. Since I lost the original code, I rebuilt the whole thing from scratch with simple, readable code so anyone who wants to try building or fixing up a similar machine can actually read it and tweak it.
 
-The original code was lost, so this repo rebuilds the full pipeline from scratch using only the two boards on hand: a **Raspberry Pi** to turn plain-English prompts (like `"two airplanes dogfighting"`) into bounded stroke coordinates and G-code via the Gemini API, and an **Arduino Uno** to step the motors and lift the pen.
+I only used a **Raspberry Pi** and an **Arduino Uno** because those were the only boards I had lying around. The Pi takes a text prompt (like `"two airplanes dogfighting"`), gets drawing coordinates from the Gemini API, turns them into G-code, and sends them over USB to the Arduino to move the motors and lift the pen.
 
-## Build Photos & Sample Output
+## Project Status
 
-| Scrap Frame Build | Sample Plotted Output |
+**This project is discontinued.** I ran out of time and honestly got a bit lazy to keep working on it. Taking it further also feels a bit too advanced for where I am right now, and it would take a lot more learning to make it genuinely good.
+
+I am leaving it up here just in case someone stumbles on it and wants to check it out, borrow parts of it for their own build, or remix it into something way better. Feel free to fork it and mess with whatever you want under the MIT License.
+
+## Build Photos & Output
+
+| Scrap Frame Build | Sample Drawing on Paper |
 | :---: | :---: |
 | ![Scrap-built 2-axis pen plotter frame](media/scrap_frame_photo.jpg) | ![Sample plotted output on paper](media/sample_dogfight_result.jpg) |
 
-*Frame notes:* Built with sticks, wood, tape, screws, and a rubber belt. If your frame stands upright (left-right `X`, up-down `Z`) rather than flat on a table (`X`/`Y`), the code keeps standard `X`/`Y` G-code names and maps `Y` to the vertical axis. Use `INVERT_X`, `INVERT_Y`, and `SWAP_XY` in the Arduino sketch to match how your motors are mounted.
+*Quick note on the frame:* Everything is held together with sticks, wood, tape, screws, and a rubber belt. If your frame stands upright (left-right `X`, up-down `Z`) instead of flat on a table (`X` and `Y`), the code still uses normal `X` and `Y` G-code names and just treats `Y` as the vertical axis. You can flip `INVERT_X`, `INVERT_Y`, and `SWAP_XY` in the Arduino sketch if your motors move backwards or swapped.
 
 ## How It Works
 
@@ -23,21 +30,21 @@ The original code was lost, so this repo rebuilds the full pipeline from scratch
      |
      v
 [Raspberry Pi]
-  1. prompt_to_paths.py  -> calls Gemini API -> structured 2D stroke JSON
-  2. paths_to_gcode.py   -> scales to bed, clamps limits, reorders strokes -> .gcode
-  3. prompt_to_paths.py  -> renders PNG preview straight from emitted G-code
-  4. send_to_arduino.py  -> streams commands line-by-line over USB (115200 baud)
+  1. prompt_to_paths.py  -> asks Gemini API for 2D stroke coordinates (JSON)
+  2. paths_to_gcode.py   -> fits it to the paper, keeps it in bounds, reorders lines -> .gcode
+  3. prompt_to_paths.py  -> saves a PNG preview straight from the G-code
+  4. send_to_arduino.py  -> sends one line at a time over USB (115200 baud)
      |
      v
 [Arduino Uno + CNC Shield V3]
-  plotter_firmware.ino   -> Bresenham stepping + start/stop ramp + backlash take-up
-                         -> SG90 pen-lift servo (smooth drop + settle delay)
-                         -> replies "ok" after each completed move
+  plotter_firmware.ino   -> steps the motors + small start/stop ramp + slack take-up
+                         -> moves the SG90 pen servo up and down gently
+                         -> replies "ok" after each move finishes
 ```
 
-The Arduino does not connect to the internet or parse prompts. It only runs a lightweight G-code subset and replies `ok` after each move so the Pi never overflows the Uno's serial buffer.
+The Arduino does not connect to the internet or read English prompts. It just takes simple G-code lines and sends back `ok` when each move finishes so the Pi does not flood its serial buffer.
 
-## Repository Layout
+## What's Inside the Repo
 
 ```text
 DIY-Pen-Plotter-Scrap/
@@ -46,121 +53,174 @@ DIY-Pen-Plotter-Scrap/
 ├── .gitignore
 ├── media/
 │   ├── scrap_frame_photo.jpg        # Photo of the scrap wood/stick/belt build
-│   └── sample_dogfight_result.jpg   # Photo of the plotted paper output
+│   └── sample_dogfight_result.jpg   # Photo of the drawing on paper
 ├── docs/
-│   └── wiring_and_protocol.md       # Pinout, A4988 Vref setup & serial protocol
+│   └── wiring_and_protocol.md       # Pinout, A4988 Vref guide, and serial protocol
 ├── arduino/
 │   └── plotter_firmware/
-│       └── plotter_firmware.ino     # Custom Bresenham stepper + servo firmware
+│       └── plotter_firmware.ino     # Stepper and servo code for the Uno
 └── pi/
-    ├── requirements.txt             # Python dependencies for the Pi host
-    ├── config.py                    # Shared bed size, speeds, servo angles & port
-    ├── paths_to_gcode.py            # Stroke JSON -> bounded G-code (+ square test)
-    ├── prompt_to_paths.py           # Prompt -> JSON -> G-code -> PNG preview
-    └── send_to_arduino.py           # Serial streamer with READY/ok & abort handling
+    ├── requirements.txt             # Python libraries for the Pi
+    ├── config.py                    # Bed size, speeds, servo angles, and serial port
+    ├── paths_to_gcode.py            # Turns JSON strokes into G-code (+ square test)
+    ├── prompt_to_paths.py           # Prompt to JSON, G-code, and PNG preview
+    └── send_to_arduino.py           # Sends G-code to Arduino and handles stops
 ```
 
-Generated `.json`, `.gcode`, `.png`, and `.log` files go into `output/` (gitignored).
+Anything the scripts generate (`.json`, `.gcode`, `.png`, `.log`) goes into `output/`, which `.gitignore` keeps out of Git.
 
-## Hardware Baseline
+## Parts Used
 
-- **Host:** Raspberry Pi (connected to the Uno over USB-A to USB-B)
-- **Controller:** Arduino Uno + CNC Shield V3
-- **Drivers & Motors:** 2x A4988 stepper drivers + 2x NEMA 17 steppers (1.8 deg / 200 steps per rev)
-- **Pen Lift:** SG90 micro servo on `Z+` (`D11`, hardware PWM)
-- **Power:** 12–24 V DC supply for the CNC Shield V3 (separate 5 V rail for the SG90 if it browns out the Uno)
-- **Frame:** Scrap wood, sticks, tape, screws, and rubber belt (or GT2 belts and pulleys on a stiffer rebuild)
+- **Raspberry Pi:** connected to the Arduino over USB-A to USB-B
+- **Arduino Uno + CNC Shield V3**
+- **2x A4988 stepper drivers + 2x NEMA 17 steppers** (1.8 deg / 200 steps per rev)
+- **SG90 micro servo** on `Z+` (`D11`, hardware PWM) to lift the pencil
+- **12 to 24 V DC power supply** for the CNC Shield V3 (and a separate 5 V supply for the SG90 if it keeps resetting the Uno)
+- **Frame:** scrap wood, sticks, tape, screws, and a rubber belt (you can swap in GT2 belts and pulleys if you want something stiffer)
 
-Full pin mapping, microstepping jumper setup, and A4988 `Vref` current-limit checks are documented in [`docs/wiring_and_protocol.md`](docs/wiring_and_protocol.md).
+Wiring, jumper settings, and A4988 `Vref` current-limit steps are all in [`docs/wiring_and_protocol.md`](docs/wiring_and_protocol.md).
 
-## Quick Start
+## Stuff You Need to Download
 
-### 1. Clone & Install Python Dependencies
+*Versions checked around December 2026.*
 
+| Program / Tool | Where to Put It | Needed? | Version / Notes | Link |
+| :--- | :--- | :--- | :--- | :--- |
+| **Arduino IDE** | Laptop / PC (or Pi) | Yes | `2.3.11` desktop (`1.8.19` legacy also available) | [Arduino Software](https://www.arduino.cc/en/software/) |
+| **Raspberry Pi Imager** | Laptop / PC | Only for a fresh Pi | Windows, macOS, Linux (`x86_64`) | [Raspberry Pi Software](https://www.raspberrypi.com/software/) |
+| **Python 3.11+** | Raspberry Pi (or PC) | Yes | `3.15.3` latest (`3.11.18` to `3.14.11` still active) | [Python Downloads](https://www.python.org/downloads/) |
+| **Git** | Raspberry Pi / PC | Yes, to clone | `2.56.1` latest | [Git Install](https://git-scm.com/install/) |
+| **Google AI Studio (API Key)** | Browser account | Only for live prompts | Not needed for the built-in demos | [Gemini API Keys](https://aistudio.google.com/docs/api-key) |
+| **CH340 / CH341 Driver** | Windows / macOS | Clone boards only | Windows `4.0` / macOS `2.1` | [WCH Windows](https://www.wch-ic.com/downloads/CH341SER_EXE.html) · [WCH macOS](https://www.wch-ic.com/downloads/CH341SER_MAC_ZIP.html) |
+| **CP210x VCP Driver** | Windows / macOS | CP2102 clones only | Windows `11.6.0` / macOS `6.0.3` | [Silicon Labs CP210x](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers) |
+| **Visual Studio Code** | Laptop / PC | Optional | Good if you want to edit the code cleanly | [VS Code Download](https://code.visualstudio.com/download) |
+
+### Quick Notes on Each Tool
+
+- **Arduino IDE (`2.3.11`):** Used to upload `arduino/plotter_firmware/plotter_firmware.ino` and test commands in Serial Monitor (`115200` baud). It supports Windows 10 (64-bit) or newer, macOS 10.15 Catalina (64-bit) or newer, and Linux 64-bit AppImage. If the AppImage refuses to open on Linux with a `libfuse.so.2` or FUSE error, run `sudo apt-get -y install libfuse2`. More details are on the [Arduino Help Center](https://support.arduino.cc/hc/en-us/articles/360019833020-Download-and-install-Arduino-IDE).
+  - *Servo library heads-up:* The built-in Arduino [`Servo`](https://www.arduino.cc/en/reference/servo) library disables PWM on pins `D9` and `D10` on the Uno no matter which pin you plug the servo into. Our SG90 signal wire goes on `D11` (`Z+`), so we are fine. If your Uno keeps resetting whenever the pen drops, feed the servo from its own 5 V supply and tie that ground to Arduino GND.
+- **USB-to-Serial Drivers (clone boards only):** Genuine Arduino Unos usually show up as `/dev/ttyACM0` on Linux and Raspberry Pi with no extra drivers. Cheap clones with CH340/CH341 or CP210x chips usually show up as `/dev/ttyUSB0`.
+  - **WCH CH340/CH341:** Grab `CH341SER.EXE` v4.0 (2026-06-24) on Windows or `CH341SER_MAC.ZIP` v2.1 (2026-08-31, OS X 10.9 to 10.15 and 11+) on macOS. If a Linux machine still does not detect it, WCH also keeps `CH341SER_LINUX.ZIP` on the [`CH341SER.ZIP`](https://www.wch-ic.com/downloads/CH341SER_ZIP.html) page.
+  - **Silicon Labs CP210x:** Universal Windows Driver v11.6.0 (2026-10-02) and Mac OSX Driver v6.0.3 (2025-05-30).
+- **Raspberry Pi Imager & OS:** Install Imager on your laptop (or run `sudo apt install rpi-imager` on a Pi). On the [Raspberry Pi OS downloads page](https://www.raspberrypi.com/software/operating-systems/), **Raspberry Pi OS (64-bit)** (Debian Trixie, Dec 16, 2026) needs `5,552 MB` of space, **Lite** needs `2,976 MB`, and **Legacy (64-bit)** (Debian Bookworm, Dec 16, 2026) needs `5,968 MB`.
+- **Python 3.11+ & Virtual Environment (`venv`):** Python 3.10 hit end of life on October 1, 2026 (`3.10.22` was the final release). Use **Python 3.11 or newer** inside a `venv` folder because Raspberry Pi OS (Bookworm and newer) blocks global `pip install` calls with the `externally-managed-environment` error.
+  - **What `pi/requirements.txt` installs:**
+    - [`google-genai`](https://pypi.org/project/google-genai/) (`>=3.11.1`): Talks to the Gemini API. Major version 3 defaults the Gemini Developer API to `v1`, switched the default HTTP client to `httpx2`, and recommends the Interactions API (`client.interactions.create(...)`) for new code.
+    - [`pyserial`](https://pypi.org/project/pyserial/) (`>=3.5`, latest release Nov 22, 2020): Handles USB serial talking and finds connected ports.
+    - [`matplotlib`](https://pypi.org/project/matplotlib/) (`>=3.11.2`, released Sep 11, 2026): Draws the PNG preview of the G-code (has wheels for CPython 3.11 to 3.15).
+    - [`python-dotenv`](https://pypi.org/project/python-dotenv/) (`>=1.2.4`): Reads `GEMINI_API_KEY` from your `.env` file (dropped Python 3.9 in `1.2.2`).
+- **Google AI Studio API Key (live prompts only):** Follow the [Google AI Studio API Key guide](https://aistudio.google.com/docs/api-key) to make a key. All new keys created in AI Studio are auth keys, and they can take up to a minute to kick in (if the first try gives HTTP 401, just wait a bit and run it again). Also note that unrestricted standard keys get rejected by the Gemini API. The default model in `pi/config.py` is [`gemini-4-hydrogen`](https://aistudio.google.com/docs/models/gemini-4-hydrogen), which has both a free tier and a paid tier.
+- **Git & VS Code:** Use [Git](https://git-scm.com/install/) to clone or fork the repo. [VS Code](https://code.visualstudio.com/download) is optional, works on Windows 10/11 (64-bit), macOS 12.0 or later, and Linux (`.deb`, `.rpm`, `.tar.gz`, Snap), and pairs nicely with the Python extension when you pick `.venv` as your interpreter.
+
+## How to Set It Up
+
+### 1. Install Arduino IDE and Check the Sketch
+1. Download and install [Arduino IDE](https://www.arduino.cc/en/software/), then open `arduino/plotter_firmware/plotter_firmware.ino`.
+2. Go to **Tools > Board > Arduino AVR Boards > Arduino Uno** and click **Verify**.
+3. You should see it finish compiling with no missing `Servo.h` errors.
+
+### 2. USB Drivers and Linux Permissions
+1. Plug the Uno in over USB. If no port shows up on Windows or macOS, install the CH340 or CP210x driver above and replug the cable.
+2. On Linux or Raspberry Pi OS, add yourself to the `dialout` group once, then log out and back in:
+   ```bash
+   sudo usermod -a -G dialout $USER
+   ```
+3. Run `groups` to make sure `dialout` is in there, and `ls -l /dev/ttyACM* /dev/ttyUSB*` to see your board.
+
+### 3. Upload Firmware and Test It
+1. Pick your Uno under **Tools > Port** and click **Upload**.
+2. Open **Tools > Serial Monitor**, set baud rate to `115200`, and change the line ending to **Newline**.
+3. It should print `READY` once after booting. If you type `M114` and hit Enter, it should send back the current position and `ok`.
+
+### 4. Clone the Repo and Set Up Python (`venv`)
 ```bash
 git clone [https://github.com/BOXBoxee/DIY-Pen-Plotter-Scrap.git](https://github.com/BOXBoxee/DIY-Pen-Plotter-Scrap.git)
 cd DIY-Pen-Plotter-Scrap
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install --upgrade pip
 python3 -m pip install -r pi/requirements.txt
 ```
+*(If you are on Windows PowerShell instead of Linux/Pi, activate with `.venv\Scripts\activate`.)*
 
-To use live Gemini prompts, create a repo-root `.env` file (gitignored) or export the variable in your shell:
+Check that `python3 --version` prints 3.11 or newer, and run `python3 -m pip show google-genai pyserial matplotlib python-dotenv` to make sure all four installed without any `externally-managed-environment` error.
 
+### 5. Run the Built-In Tests (No API Key Needed)
 ```bash
+# Built-in dogfight sample (makes JSON, G-code, and PNG preview)
+python3 pi/prompt_to_paths.py --demo-dogfight
+
+# Simple 40 mm x 40 mm calibration square with X diagonals
+python3 pi/paths_to_gcode.py --demo-square
+
+# See connected USB serial ports
+python3 pi/send_to_arduino.py --list-ports
+
+# Check every G-code line without touching the Arduino
+python3 pi/send_to_arduino.py output/dogfight_sample.gcode --dry-run
+```
+
+Open `output/dogfight_sample_preview.png` to check that both planes fit inside the dashed margin box. `--list-ports` should show your Arduino port, and `--dry-run` should confirm every line is plain ASCII and `95` bytes or less.
+
+### 6. Optional: Live Prompts with the Gemini API
+Make a `.env` file in the root folder (it is already in `.gitignore`) or export it in your terminal:
+
+```text
 GEMINI_API_KEY=your_api_key_here
 ```
 
-No API key is required for the offline sample and calibration scripts.
-
-### 2. Flash the Arduino Firmware
-
-1. Open `arduino/plotter_firmware/plotter_firmware.ino` in the Arduino IDE.
-2. Select **Arduino Uno** and your USB port, then upload.
-3. Verify in **Serial Monitor** at `115200` baud (line ending **Newline**). You should see `READY` once on boot.
-
-### 3. Generate Strokes, G-code & Preview
+If you just generated the key, give it about a minute, then try:
 
 ```bash
-# Offline dogfight sample (no API key required)
-python3 pi/prompt_to_paths.py --demo-dogfight
-
-# Live prompt via Gemini API (model set in pi/config.py)
 python3 pi/prompt_to_paths.py "two airplanes dogfighting"
-
-# Literal 40 mm x 40 mm calibration square + X diagonals
-python3 pi/paths_to_gcode.py --demo-square
 ```
 
-Inspect the rendered PNG preview in `output/*_preview.png` before running the motors. It plots the emitted G-code directly, showing bed boundaries, margins, stroke order, and dotted pen-up travel.
+That writes `output/two_airplanes_dogfighting.json`, `.gcode`, and `_preview.png`. Always glance at the PNG before letting the motors run.
 
-### 4. Stream to the Arduino
+### 7. Run It on the Arduino
+Move the pen by hand to the bottom-left corner `(0, 0)`, make sure nothing is blocking the frame, and start streaming:
 
 ```bash
-# Check connected USB serial port names
-python3 pi/send_to_arduino.py --list-ports
-
-# Validate commands without opening serial
-python3 pi/send_to_arduino.py output/dogfight_sample.gcode --dry-run
-
-# Park pen at bottom-left (0, 0), then stream live
 python3 pi/send_to_arduino.py output/dogfight_sample.gcode --port /dev/ttyACM0
 ```
 
-Press **`Ctrl+C`** at any time during a plot to trigger an instant `!` abort followed by `M112`, lifting the pen and disabling the stepper drivers.
+Hit **`Ctrl+C`** anytime if something looks wrong. It sends `!` right away followed by `M112` to lift the pen and shut off the stepper drivers.
 
-## Calibration for Scrap Frames
+## Tuning for Scrap Frames
 
-Keep values matched between `arduino/plotter_firmware/plotter_firmware.ino` and `pi/config.py`:
+Keep these values matching between `arduino/plotter_firmware/plotter_firmware.ino` and `pi/config.py`:
 
-| Setting | Default | How to Tune |
+| Setting | Default | How to Adjust It |
 | :--- | :--- | :--- |
-| `STEPS_PER_MM_X` / `STEPS_PER_MM_Y` | `80.0` | Formula baseline for 1/16 microstepping + 20T GT2 pulley (`3200 / 40`). Run `--demo-square`, measure the 40 mm sides with a ruler, and set `new_val = old_val * (commanded_mm / measured_mm)`. |
-| `BED_MAX_X_MM` / `BED_MAX_Y_MM` | `150.0` | Usable travel in mm before the carriage hits the frame. Hard-enforced as soft limits by both Python and Arduino. |
-| `INVERT_X` / `INVERT_Y` / `SWAP_XY` | `false` | Flip directions or swap axes in software without rewiring motors. |
-| `BACKLASH_X_MM` / `BACKLASH_Y_MM` | `0.0` | If closed loops fail to meet on stretchy rubber belts, test `0.3` to `1.0` mm instead of over-tightening the belt and bending the frame. |
-| `PEN_UP_ANGLE` / `PEN_DOWN_ANGLE` | `95` / `55` | Test with `M5` and `M3 S<angle>` so the pencil just clears the paper when up and presses lightly when down (default drop/settle time is ~0.5 s). |
+| `STEPS_PER_MM_X` / `STEPS_PER_MM_Y` | `80.0` | Starting value for 1/16 microstepping + 20T GT2 pulley (`3200 / 40`). Draw the `--demo-square`, measure the 40 mm sides with a ruler, then set `new_val = old_val * (commanded_mm / measured_mm)`. |
+| `BED_MAX_X_MM` / `BED_MAX_Y_MM` | `150.0` | Max travel in mm before the carriage bumps the frame. Both Python and Arduino stop moves outside this area. |
+| `INVERT_X` / `INVERT_Y` / `SWAP_XY` | `false` | Flip directions or swap axes in code so you do not have to rewire anything. |
+| `BACKLASH_X_MM` / `BACKLASH_Y_MM` | `0.0` | If shapes do not close cleanly because of stretchy rubber belts, try `0.3` to `1.0` mm instead of pulling the belt so tight that the wood bends. |
+| `PEN_UP_ANGLE` / `PEN_DOWN_ANGLE` | `95` / `55` | Test with `M5` and `M3 S<angle>` until the pencil clears the paper when up and touches lightly when down (default settle time is around 0.5 s). |
 
-## Supported Serial Commands (`115200` baud, `\n` terminated)
+## Serial Commands the Arduino Understands (`115200` baud, `\n` ending)
 
-| Command | Action |
+| Command | What It Does |
 | :--- | :--- |
-| `G0 X<mm> Y<mm>` | Rapid move (normally pen up) |
-| `G1 X<mm> Y<mm> [F<mm/min>]` | Linear draw move with Bresenham stepping |
-| `G92 [X<mm>] [Y<mm>]` | Set current position as origin (or specified coordinates) |
-| `M3 [S<angle>]` | Lower pen smoothly to draw angle |
-| `M5` | Raise pen smoothly to travel angle |
-| `M18` | Disable stepper drivers |
-| `M114` | Report current X/Y position and pen state |
-| `M112` | Emergency stop (lift pen + disable drivers) |
-| `!` | Single-byte instant abort checked inside the stepping loop |
+| `G0 X<mm> Y<mm>` | Fast move (usually with pen up) |
+| `G1 X<mm> Y<mm> [F<mm/min>]` | Drawing move using Bresenham stepping |
+| `G92 [X<mm>] [Y<mm>]` | Sets where the pen is right now as `(0, 0)` (or whatever coords you give) |
+| `M3 [S<angle>]` | Lowers the pen gently to the draw angle |
+| `M5` | Lifts the pen gently to the travel angle |
+| `M18` | Turns off stepper drivers so you can move the belts by hand |
+| `M114` | Prints current X/Y position and whether the pen is up or down |
+| `M112` | Emergency stop (lifts pen and kills drivers) |
+| `!` | Single-byte instant stop checked while motors are stepping |
 
-Lines are capped at `95` characters (`LINE_BUF_SIZE = 96` including the null terminator). Blank lines and `;` comments return `ok`. See [`docs/wiring_and_protocol.md`](docs/wiring_and_protocol.md) for full details.
+Lines have to stay at `95` characters or under (`LINE_BUF_SIZE = 96` counting the null byte). Blank lines and `;` comments just return `ok`. Check [`docs/wiring_and_protocol.md`](docs/wiring_and_protocol.md) for the full breakdown.
 
-## Ideas for Future Upgrades
+## Things You Could Upgrade (If You Remix This)
 
-- Add mechanical endstops on `X`/`Y` for repeatable homing instead of manual `(0, 0)` parking.
-- Replace rubber belts and tape mounts with GT2 belts, pulleys, and a rigid 3D-printed pen carriage.
-- Add a lightweight single-stroke vector font mode for plotting captions and dates alongside drawings.
-- Expose a simple local web form on the Raspberry Pi so prompts can be sent straight from a phone.
+- Add cheap limit switches on `X` and `Y` so it homes itself instead of parking at `(0, 0)` by hand.
+- Swap the rubber belts and tape for GT2 belts, pulleys, and a 3D-printed pen holder.
+- Add a simple single-stroke font mode so it can write captions or dates next to drawings.
+- Put a tiny local web page on the Raspberry Pi so you can type prompts from your phone.
 
 ## License
 
