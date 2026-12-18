@@ -17,7 +17,7 @@ I am leaving it up here just in case someone stumbles on it and wants to check i
 
 ## AI Usage (Learning, Not Vibe Coding)
 
-Just to be transparent: I used **Claude AI** while putting the code together, but this is **not** a vibe-coded project where I just typed one prompt and pasted whatever came out. I built the layout, hardware plan, and code flow from the ground up as a way to actually learn how serial communication, G-code, and stepper timing work.
+Just to be transparent: I used **Claude AI** while putting the code together, but this is **not** a vibe-coded. I built the layout, hardware plan, and code flow from the ground up as a way to actually learn how serial communication, G-code, and stepper timing work.
 
 I mostly used Claude AI like a tutor when I got stuck on bugs or weird hardware errors I could not fix on my own, asking it to explain what was actually breaking so I could understand the fix. (That is separate from the Gemini API inside `pi/prompt_to_paths.py`, which is just the feature that turns drawing prompts into lines.)
 
