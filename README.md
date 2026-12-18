@@ -15,7 +15,7 @@ I only used a **Raspberry Pi** and an **Arduino Uno** because those were the onl
 
 I am leaving it up here just in case someone stumbles on it and wants to check it out, borrow parts of it for their own build, or remix it into something way better. Feel free to fork it and mess with whatever you want under the MIT License.
 
-## AI Usage (Learning, Not Vibe Coding)
+## AI Usage
 
 Just to be transparent: I used **Claude AI** while putting the code together, but this is **not** a vibe-coded. I built the layout, hardware plan, and code flow from the ground up as a way to actually learn how serial communication, G-code, and stepper timing work.
 
