@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+output/*.png
+output/*.gcode
+*.swp
+.DS_Store
